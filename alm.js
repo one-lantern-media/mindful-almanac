@@ -1,0 +1,95 @@
+/* Mindful Almanac page tools: today's page, the journal's weekday, one prompt at a time, breathe with it, the clearing pictures.
+   GL drops data- labels, so every hook is a js- class. Safe to run again after each in-app page change. Saved lines stay on the reader's device. */
+(function () {
+  if (window.ALMTOOLS) return;
+  var BASE = (document.currentScript && document.currentScript.src || '').replace(/alm\.js.*$/, ''), PROMPTS = ["Describe the first ten minutes of a day you'd be glad to repeat.", "What's a promise you've kept for years without noticing?", "Write down what you can see from where you're sitting, without fixing any of it.", "Who saves you a seat? When did you first notice?", "What's the smallest thing you own that you'd hate to lose?", "Describe yourself the way your favorite neighbor might.", "What animal, place or song has been good to you for years?", "Describe a friend's kitchen, car or bedroom floor in detail.", "What skill did you learn slowly? What were the early days like?", "What are you looking forward to that costs nothing?", "Describe a color you saw today so that someone who missed it could see it.", "Write a short, polite goodbye to something. Sign it.", "Describe someone you think of as steady. What do they refuse to do?", "Describe the air today as if it were a person who'd come to visit.", "Write down five tiny firsts you could have this week.", "What does rain sound like from your bed? Describe it without the word \"rain.\"", "Choose an object near you. Who made it, and what might their day have been like?", "What are you slowly getting better at? How would you know?", "Describe a window you loved. What was on the other side?", "Which chore do you find oddly satisfying? Why that one?", "Who celebrates you well? What do they do?", "Name five things within reach that make your life easier.", "What game did you make up as a kid? Explain the rules.", "Describe the view from a window where you used to live.", "Describe a meal, a room or a day with nothing missing.", "Where does the last light land in your home?", "What do people ask you for help with?", "What's the simplest meal that makes you happy?", "Who makes you braver just by asking?", "What's been the best ordinary day so far?", "Describe a day that ran like water.", "What body of water do you know best? Describe it to someone who's never been.", "Describe your laugh as if it were an animal.", "Write a list of things you won't do this week. Enjoy it.", "What was the best minute of today? Give it three sentences.", "Describe the slowest good day you can remember.", "What's the best thing you ever found by accident?", "Whose courage do you think of when you need some?", "What do your hands know how to do without your help?", "What sound, smell or taste would you put in a jar for winter?", "Describe your ideal ordinary Tuesday, hour by hour, with laundry in it.", "What could you teach a ten-year-old this afternoon?", "Describe your ideal place to work or think, down to the cup.", "What came up that you never planted?", "What could you do every day for ten years?", "Describe one tree you know. How is it doing this week?", "What has stayed the same through every move, job and haircut?", "Describe the sound of one particular door.", "Who listens to you best? How do you know they're listening?", "If you were packing one small bag for a month away, what would surprise people?", "Which place deserves your thanks? What did it see you through?", "Describe a lit window you've walked past. Who lives there?", "What's your job at a big dinner? Do you like it?", "Describe the best nap of your life.", "What do you have plenty of?", "Describe a room by candlelight that you remember.", "What do you admire that's plain?", "Describe snow, the sea or an elephant to someone who has never heard of it.", "Where in your home is it quietest? How often do you go there?", "What ordinary day would you live again exactly as it was?"];
+  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var $ = function (s, r) { return (r || document).querySelector(s) }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)) };
+  var hide = function (n, on) { n.classList.toggle('is-hidden', !!on) };
+  function once(n) { if (!n || n.almDone) return false; n.almDone = 1; return true }
+
+  /* A still drawing becomes a live one, so its parts can move. If the file doesn't come, the still one stays. */
+  function live(img) {
+    if (!img || img.tagName !== 'IMG' || !once(img)) return;
+    fetch(img.src.replace(/\/art\d+\//, '/live/')).then(function (r) { if (!r.ok) throw 0; return r.text() }).then(function (t) {
+      var s = document.importNode(new DOMParser().parseFromString(t, 'image/svg+xml').documentElement, true); if (s.nodeName !== 'svg' || !img.parentNode) return;
+      s.setAttribute('class', img.className); if (img.alt) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', img.alt) } else s.setAttribute('aria-hidden', 'true');
+      img.parentNode.replaceChild(s, img);
+    }).catch(function () {});
+  }
+
+  function journal() {
+    if (!$('.js-now')) return; var id = WD[new Date().getDay()].toLowerCase();
+    $$('.alm .day-' + id).forEach(function (el) { if (!once(el)) return; el.classList.add('now'); var t = $('.js-now', el); if (t) hide(t, 0) });
+  }
+
+  function writing() {
+    var box = $('.js-prompts'); if (!once(box)) return; var q = $('.js-q', box), b = $('.js-next', box), left = []; if (!q || !b) return;
+    hide(b, 0); b.addEventListener('click', function () {
+      if (!left.length) { left = PROMPTS.filter(function (p) { return p !== q.textContent }); for (var i = left.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = left[i]; left[i] = left[j]; left[j] = t } }
+      q.textContent = left.pop();
+    });
+  }
+
+  function breath() {
+    $$('.js-breath').forEach(function (box) {
+      if (!once(box)) return; var b = $('.js-breathe', box), cue = $('.js-cue', box), n = 0, on = false, timer; if (!b || !cue) return; live($('.bring', box));
+      function look(c) { box.classList.remove('in', 'out'); if (c) box.classList.add(c) }
+      function stop(msg) { clearTimeout(timer); on = false; n = 0; look(); cue.textContent = msg; b.textContent = 'Breathe with it' }
+      function step(inn) {
+        if (!box.isConnected) return; if (inn && n === 5) return stop("That's five rounds."); if (inn) n++;
+        look(inn ? 'in' : 'out'); cue.textContent = inn ? 'Breathe in' : 'Let it go slowly'; timer = setTimeout(function () { step(!inn) }, inn ? 4000 : 6000);
+      }
+      b.addEventListener('click', function () { if (on) return stop('Four in, six out'); on = true; b.textContent = 'Stop'; step(true) });
+    });
+  }
+
+  function clearing() {
+    $$('.alm.p-minimalism .pcard').forEach(function (c) {
+      if (!$('.ticks', c) || !once(c)) return; live($('.pplan img', c));
+      $$('.ticks label', c).forEach(function (l, i) { if ($('input', l)) return; var x = document.createElement('input'); x.type = 'checkbox'; x.className = 't' + (i + 1); x.autocomplete = 'off'; l.insertBefore(x, l.firstChild) });
+    });
+  }
+
+  var months = {};
+  function month(m) { return months[m] || (months[m] = fetch(BASE + 'today/' + (m < 9 ? '0' : '') + (m + 1) + '.json').then(function (r) { if (!r.ok) throw 0; return r.json() }).catch(function (e) { months[m] = null; throw e })) }
+  function today() {
+    var page = $('.js-today'); if (!once(page)) return;
+    var KEY = 'alm-saved-lines', now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()), line = '', want = 0;
+    var get = function () { try { return JSON.parse(localStorage.getItem(KEY)) || [] } catch (e) { return [] } };
+    var put = function (k, v) { $$('.js-' + k).forEach(function (n) { n.textContent = v }) };
+    var move = function (n) { return new Date(day.getFullYear(), day.getMonth(), day.getDate() + n) }, name = function (d) { return MO[d.getMonth()] + ' ' + d.getDate() };
+    var status = $('.js-status'), save = $('.js-save'), prev = $('.js-prev'), next = $('.js-next');
+    var ready = function () { $$('.js-today').forEach(function (n) { n.classList.add('ready') }) }, label = function () { save.textContent = get().indexOf(line) < 0 ? 'Save this line' : 'Remove saved line' };
+    function show(d, speak) {
+      var mine = ++want;
+      return month(d.getMonth()).then(function (T) {
+        if (mine !== want) return; var n = d.getDate(), t = T.filter(function (x) { return n >= x.days[0] && n <= x.days[1] })[0], i = n - t.days[0]; day = d; line = t.lines[i];
+        put('num', n); put('mon', MO[d.getMonth()]); put('wd', WD[d.getDay()]); put('theme', t.title); put('line', line); put('line2', t.lines[i + 7]); put('prompt', t.prompts[i]);
+        put('ptitle', t.practice.title); put('pmin', t.practice.minutes + ' minutes'); put('pafter', t.practice.after);
+        var ol = $('.js-steps'); ol.textContent = ''; t.practice.steps.forEach(function (s) { var li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.minutes + ' min'; li.append(b, ' ' + s.text); ol.append(li) });
+        put('ctitle', t.center.title); put('cstart', t.center.start); put('cagain', t.center.again); put('cdeeper', t.center.deeper); put('rtitle', t.room.title); put('rtext', t.room.text); put('rnote', t.room.note); put('off', t.offline);
+        $$('.js-seal').forEach(function (x) { hide(x, !t.room.seal) }); $$('.js-rsrc').forEach(function (x) { hide(x, !t.source); if (t.source) x.href = t.source });
+        prev.disabled = next.disabled = false; prev.textContent = name(move(-1)); next.textContent = name(move(1)); status.textContent = ''; label(); ready();
+        if (speak) $('.js-live').textContent = name(d) + '. ' + t.title + '. ' + line;
+      });
+    }
+    function go(n) { return function () { show(move(n), 1).catch(function () { status.textContent = "That day didn't load. Check your connection and try again." }) } }
+    prev.addEventListener('click', go(-1)); next.addEventListener('click', go(1)); $('.js-print').addEventListener('click', function () { window.print() });
+    save.addEventListener('click', function () {
+      var a = get(), i = a.indexOf(line), msg; if (i < 0) { a.push(line); msg = 'Saved on this device only. Clearing your browser erases it.' } else { a.splice(i, 1); msg = 'Removed.' }
+      try { localStorage.setItem(KEY, JSON.stringify(a)) } catch (e) { msg = 'This browser blocks saving. You can print the page instead.' } label(); status.textContent = msg;
+    });
+    var n = $('.js-night'); if (n) {                       /* GL turns our pop-up into a plain box; make it a real one again */
+      var g = n; if (n.tagName !== 'DIALOG') { g = document.createElement('dialog'); g.className = n.className; while (n.firstChild) g.appendChild(n.firstChild); n.parentNode.replaceChild(g, n) } var h = $('h2', g); if (h) { h.id = h.id || 'nt'; g.setAttribute('aria-labelledby', h.id) }
+      $('.js-finish').addEventListener('click', function () { g.showModal() }); $('.js-wake', g).addEventListener('click', function () { g.close() });
+    }
+    var status0 = "Today's page didn't load, so this is January 1. Reload the page to try again.";
+    $$('.js-live').forEach(function (x) { x.setAttribute('aria-live', 'polite') }); status.setAttribute('role', 'status'); prev.disabled = true;
+    show(day).catch(function () { status.textContent = status0; ready() });
+  }
+  var ALL = [journal, writing, breath, clearing, today];
+  window.ALMTOOLS = function () { ALL.forEach(function (f) { try { f() } catch (e) { if (window.console) console.error('almanac', e) } }) };
+  window.ALMTOOLS();
+})();

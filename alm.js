@@ -1,4 +1,4 @@
-/* Mindful Almanac page tools: today's page, the journal's weekday, one prompt at a time, breathe with it, the clearing pictures.
+/* Mindful Almanac page tools: today's page, the home page, the journal's weekday, one prompt at a time, breathe with it, the clearing pictures.
    GL drops data- labels, buttons and form fields, so every hook is a class on a plain span and build() makes the real controls. Safe to run again after each in-app page change. Saved lines stay on the reader's device. */
 (function () {
   if (window.ALMTOOLS) return;
@@ -25,12 +25,12 @@
   }
 
   /* A still drawing becomes a live one, so its parts can move. If the file doesn't come, the still one stays. */
-  function live(img) {
+  function live(img, then) {
     if (!img || img.tagName !== 'IMG' || !once(img)) return;
     fetch(img.src.replace(/\/art\d+\//, '/live/')).then(function (r) { if (!r.ok) throw 0; return r.text() }).then(function (t) {
       var s = document.importNode(new DOMParser().parseFromString(t, 'image/svg+xml').documentElement, true); if (s.nodeName !== 'svg' || !img.parentNode) return;
       s.setAttribute('class', img.className); if (img.alt) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', img.alt) } else s.setAttribute('aria-hidden', 'true');
-      img.parentNode.replaceChild(s, img);
+      img.parentNode.replaceChild(s, img); if (then) then(s);
     }).catch(function () {});
   }
 
@@ -68,11 +68,20 @@
 
   var months = {};
   function month(m) { return months[m] || (months[m] = fetch(BASE + 'today/' + (m < 9 ? '0' : '') + (m + 1) + '.json').then(function (r) { if (!r.ok) throw 0; return r.json() }).catch(function (e) { months[m] = null; throw e })) }
+  var put = function (k, v) { $$('.js-' + k).forEach(function (n) { n.textContent = v }) };
+  function fill(d, t, i) {     /* one day's words, on Today and on the home page */
+    put('num', d.getDate()); put('mon', MO[d.getMonth()]); put('wd', WD[d.getDay()]); put('theme', t.title); put('line', t.lines[i]); put('line2', t.lines[i + 7]); put('prompt', t.prompts[i]);
+    put('ptitle', t.practice.title); put('pmin', t.practice.minutes + ' minutes'); put('pafter', t.practice.after);
+    var ol = $('.js-steps'); if (ol) ol.textContent = ''; if (ol) t.practice.steps.forEach(function (s) { var li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.minutes + ' min'; li.append(b, ' ' + s.text); ol.append(li) });
+    put('ctitle', t.center.title); put('cstart', t.center.start); put('cagain', t.center.again); put('cdeeper', t.center.deeper); put('rtitle', t.room.title); put('rtext', t.room.text); put('rnote', t.room.note); put('off', t.offline);
+    $$('.js-seal').forEach(function (x) { hide(x, !t.room.seal) }); $$('.js-rsrc').forEach(function (x) { hide(x, !t.source); if (t.source) x.href = t.source });
+  }
+  /* GL turns pop-ups and open-close lists into plain boxes; this makes them real again. */
+  function swap(n, tag) { if (n.tagName === tag.toUpperCase()) return n; var g = document.createElement(tag); g.className = n.className; while (n.firstChild) g.appendChild(n.firstChild); n.parentNode.replaceChild(g, n); return g }
   function today() {
     var page = $('.js-today'); if (!once(page)) return;
     var KEY = 'alm-saved-lines', now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()), line = '', want = 0;
     var get = function () { try { return JSON.parse(localStorage.getItem(KEY)) || [] } catch (e) { return [] } };
-    var put = function (k, v) { $$('.js-' + k).forEach(function (n) { n.textContent = v }) };
     var move = function (n) { return new Date(day.getFullYear(), day.getMonth(), day.getDate() + n) }, name = function (d) { return MO[d.getMonth()] + ' ' + d.getDate() };
     var el = function (s) { return $(s) || document.createElement('button') };     /* a stand-in, so one missing part can't stop the page */
     var status = el('.js-status'), save = el('.js-save'), prev = el('.js-prev'), next = el('.js-next');
@@ -81,11 +90,7 @@
       var mine = ++want;
       return month(d.getMonth()).then(function (T) {
         if (mine !== want) return; var n = d.getDate(), t = T.filter(function (x) { return n >= x.days[0] && n <= x.days[1] })[0], i = n - t.days[0]; day = d; line = t.lines[i];
-        put('num', n); put('mon', MO[d.getMonth()]); put('wd', WD[d.getDay()]); put('theme', t.title); put('line', line); put('line2', t.lines[i + 7]); put('prompt', t.prompts[i]);
-        put('ptitle', t.practice.title); put('pmin', t.practice.minutes + ' minutes'); put('pafter', t.practice.after);
-        var ol = $('.js-steps'); ol.textContent = ''; t.practice.steps.forEach(function (s) { var li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.minutes + ' min'; li.append(b, ' ' + s.text); ol.append(li) });
-        put('ctitle', t.center.title); put('cstart', t.center.start); put('cagain', t.center.again); put('cdeeper', t.center.deeper); put('rtitle', t.room.title); put('rtext', t.room.text); put('rnote', t.room.note); put('off', t.offline);
-        $$('.js-seal').forEach(function (x) { hide(x, !t.room.seal) }); $$('.js-rsrc').forEach(function (x) { hide(x, !t.source); if (t.source) x.href = t.source });
+        fill(d, t, i);
         prev.disabled = next.disabled = false; prev.textContent = name(move(-1)); next.textContent = name(move(1)); status.textContent = ''; label(); ready();
         if (speak) el('.js-live').textContent = name(d) + '. ' + t.title + '. ' + line;
       });
@@ -96,15 +101,68 @@
       var a = get(), i = a.indexOf(line), msg; if (i < 0) { a.push(line); msg = 'Saved on this device only. Clearing your browser erases it.' } else { a.splice(i, 1); msg = 'Removed.' }
       try { localStorage.setItem(KEY, JSON.stringify(a)) } catch (e) { msg = 'This browser blocks saving. You can print the page instead.' } label(); status.textContent = msg;
     });
-    var n = $('.js-night'); if (n) {                       /* GL turns our pop-up into a plain box; make it a real one again */
-      var g = n; if (n.tagName !== 'DIALOG') { g = document.createElement('dialog'); g.className = n.className; while (n.firstChild) g.appendChild(n.firstChild); n.parentNode.replaceChild(g, n) } var h = $('h2', g); if (h) { h.id = h.id || 'nt'; g.setAttribute('aria-labelledby', h.id) }
+    var n = $('.js-night'); if (n) {
+      var g = swap(n, 'dialog'); var h = $('h2', g); if (h) { h.id = h.id || 'nt'; g.setAttribute('aria-labelledby', h.id) }
       el('.js-finish').addEventListener('click', function () { g.showModal() }); var w = $('.js-wake', g); if (w) w.addEventListener('click', function () { g.close() });
     }
     var status0 = "Today's page didn't load, so this is January 1. Reload the page to try again.";
     $$('.js-live').forEach(function (x) { x.setAttribute('aria-live', 'polite') }); status.setAttribute('role', 'status'); prev.disabled = true;
     show(day).catch(function () { status.textContent = status0; ready() });
   }
-  var ALL = [build, journal, writing, breath, clearing, today];
+  /* Home: today's line, this month's themes, five leaves to pick and the year wheel. The page as served is January 1. */
+  var yr;
+  function year() { return yr || (yr = fetch(BASE + 'today/year.json').then(function (r) { if (!r.ok) throw 0; return r.json() }).catch(function (e) { yr = null; throw e })) }
+  function link(t) { var a = document.createElement('a'); a.href = '/themes/' + t.slug; return a }
+  function tag(n, c, v) { var x = document.createElement(n); if (c) x.className = c; x.textContent = v; return x }
+  function keys(g, f) { g.addEventListener('click', f); g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f() } }) }
+  function home() {
+    var page = $('.js-home'); if (!once(page)) return; var d = new Date(), m = d.getMonth(), n = d.getDate();
+    var ready = function () { $$('.js-home').forEach(function (x) { x.classList.add('ready') }) };
+    $$('.p-home .x-details').forEach(function (x) { var s = $('.x-summary', x); swap(x, 'details'); if (s) swap(s, 'summary') });
+    Promise.all([month(m), year()]).then(function (r) {
+      var Y = r[1].themes, T = Y[m], k = T.findIndex(function (x) { return n >= x.days[0] && n <= x.days[1] }), i = n - T[k].days[0]; fill(d, r[0][k], i);
+      var five = $('.js-five'); five.textContent = ''; T.forEach(function (t, j) {
+        var li = tag('li', j === k ? 'now' : '', ''), a = link(t); a.append(tag('span', 'd', t.days[0] + ' to ' + t.days[1]), tag('span', 't', t.title)); li.append(a, tag('p', '', t.lines[j === k && i === 0 ? 1 : 0])); five.append(li);
+      });
+      var ul = $('.js-leaves'); ul.textContent = ''; T.forEach(function (t) { var li = tag('li', '', t.leaf + ' '); li.append(tag('span', 'small', t.title)); ul.append(li) });
+      $$('.js-band > li').forEach(function (li, j) { li.classList.toggle('now', j === m); var g = $('img', li); if (g) g.src = BASE + r[1][j === m ? 'acc' : 'ink'][j] });
+      tree(T); wheel(Y, m, k); ready();
+    }).catch(function () { $$('.js-home .date').forEach(function (x) { hide(x, 1) }); ready() });     /* the words still work on any day; the date wouldn't */
+  }
+  function tree(T) {
+    var out = $('.js-leaf-out'); if (!out) return; out.setAttribute('aria-live', 'polite');
+    live($('.p-home .hero .scene'), function (s) {
+      s.setAttribute('role', 'group'); s.setAttribute('aria-label', (s.getAttribute('aria-label') || '').replace(/ still on it$/, ' to pick')); var L = $$('.leaf', s);
+      L.forEach(function (g, j) {
+        g.setAttribute('aria-label', 'Leaf ' + (j + 1) + ': ' + T[j].title);
+        keys(g, function () {
+          L.forEach(function (l) { l.setAttribute('aria-pressed', l === g) }); $('.js-leaf-text').textContent = T[j].leaf;
+          var f = $('.js-leaf-theme'), a = link(T[j]); a.textContent = T[j].title; f.textContent = 'From '; f.append(a); out.classList.add('picked');
+          out.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+        });
+      });
+    });
+  }
+  function wheel(Y, m, k) {
+    var b = $('.js-openwheel'), box = $('.js-wheelbox'); if (!b || !box) return; box = swap(box, 'dialog'); box.setAttribute('aria-label', 'The year wheel');
+    var turn = 0, at = 0, out = $('.js-wheel-out', box); out.setAttribute('aria-live', 'polite');
+    function show(j, s) {
+      if (s) {
+        var q = ((j - at) % 12 + 18) % 12 - 6; turn -= q * 30; at = j; $('.spin', s).style.transform = 'rotate(' + turn + 'deg)';
+        $$('.mon', s).forEach(function (o, x) { o.setAttribute('aria-pressed', x === j) });
+      }
+      $('.js-w-name', out).textContent = MO[j]; $('.js-w-note', out).textContent = j === m ? 'This month' : ''; var ul = $('.js-w-list', out); ul.textContent = '';
+      Y[j].forEach(function (t) { var li = document.createElement('li'), a = link(t); a.textContent = t.title; li.append(a); ul.append(li) });
+    }
+    show(m);
+    b.addEventListener('click', function () {
+      box.showModal();
+      live($('.wheelsvg', box), function (s) { s.setAttribute('role', 'group'); $$('.mon', s).forEach(function (g, j) { keys(g, function () { show(j, s) }); $$('.slot', g).forEach(function (o, x) { o.classList.toggle('on', j === m && x === k) }) }); show(m, s) });
+    });
+    $('.js-shut', box).addEventListener('click', function () { box.close() }); box.addEventListener('click', function (e) { if (e.target === box) box.close() });
+    matchMedia('(max-width:999px)').addEventListener('change', function (q) { if (q.matches && box.open) box.close() });
+  }
+  var ALL = [build, journal, writing, breath, clearing, today, home];
   window.ALMTOOLS = function () { ALL.forEach(function (f) { try { f() } catch (e) { if (window.console) console.error('almanac', e) } }) };
   window.ALMTOOLS();
 })();

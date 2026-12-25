@@ -1,4 +1,4 @@
-/* Mindful Almanac page tools: today's page, the home page, the journal's weekday, one prompt at a time, breathe with it, the clearing pictures.
+/* Mindful Almanac page tools: today's page, the home page, the journal's weekday, today's date on the month pages, one prompt at a time, breathe with it, the clearing pictures.
    GL drops data- labels, buttons and form fields, so every hook is a class on a plain span and build() makes the real controls. Safe to run again after each in-app page change. Saved lines stay on the reader's device. */
 (function () {
   if (window.ALMTOOLS) return;
@@ -37,6 +37,12 @@
   function journal() {
     if (!$('.js-now')) return; var id = WD[new Date().getDay()].toLowerCase();
     $$('.alm .day-' + id).forEach(function (el) { if (!once(el)) return; el.classList.add('now'); var t = $('.js-now', el); if (t) hide(t, 0) });
+  }
+
+  function monthDays() {
+    if (!$('.js-md')) return; var d = new Date(), k = '.md-' + (d.getMonth() + 1) + '-' + d.getDate();
+    $$('.mcal a').forEach(function (a) { var t = document.getElementById(a.getAttribute('href').split('#')[1]), l = t && $('.d', t); if (l && once(a)) a.setAttribute('aria-label', l.textContent) });
+    $$('.alm ' + k).forEach(function (el) { if (!once(el)) return; el.classList.add('now'); var a = $('a', el), l = $('.d', el); if (a) a.setAttribute('aria-current', 'date'); if (l) l.textContent += ', today' });
   }
 
   function writing() {
@@ -155,14 +161,29 @@
       Y[j].forEach(function (t) { var li = document.createElement('li'), a = link(t); a.textContent = t.title; li.append(a); ul.append(li) });
     }
     show(m);
+    /* A Spin button, for anyone who wouldn't guess that the months are buttons: a full turn, then a month other than the one showing. The words wait until the wheel stops. */
+    var busy = 0;
+    function spinner(s) {
+      var g = $('.spin', s), p = document.createElement('button'), h = tag('p', 'small', 'Or click any month.');
+      p.type = 'button'; p.className = 'shut js-spin'; p.textContent = 'Spin'; p.setAttribute('aria-label', 'Spin the wheel'); p.style.cssText = 'left:16px;right:auto'; h.style.cssText = 'position:absolute;left:18px;bottom:12px;margin:0;width:90px;line-height:1.3';
+      box.insertBefore(p, box.firstChild); box.appendChild(h);
+      function stop() { clearTimeout(busy); busy = 0; g.style.transition = '' }
+      p.addEventListener('click', function () {
+        if (busy) return; var j = (at + 1 + Math.floor(Math.random() * 11)) % 12;
+        if (matchMedia('(prefers-reduced-motion:reduce)').matches) return show(j, s);
+        turn -= 360 + (j - at + 12) % 12 * 30; at = j; g.style.transition = 'transform 2.4s cubic-bezier(.2,.7,.2,1)'; g.style.transform = 'rotate(' + turn + 'deg)';
+        $$('.mon', s).forEach(function (o) { o.setAttribute('aria-pressed', false) }); busy = setTimeout(function () { stop(); show(j, s) }, 2400);
+      });
+      return stop;
+    }
     b.addEventListener('click', function () {
       box.showModal();
-      live($('.wheelsvg', box), function (s) { s.setAttribute('role', 'group'); $$('.mon', s).forEach(function (g, j) { keys(g, function () { show(j, s) }); $$('.slot', g).forEach(function (o, x) { o.classList.toggle('on', j === m && x === k) }) }); show(m, s) });
+      live($('.wheelsvg', box), function (s) { var stop = spinner(s); s.setAttribute('role', 'group'); $$('.mon', s).forEach(function (g, j) { keys(g, function () { stop(); show(j, s) }); $$('.slot', g).forEach(function (o, x) { o.classList.toggle('on', j === m && x === k) }) }); show(m, s) });
     });
     $('.js-shut', box).addEventListener('click', function () { box.close() }); box.addEventListener('click', function (e) { if (e.target === box) box.close() });
     matchMedia('(max-width:999px)').addEventListener('change', function (q) { if (q.matches && box.open) box.close() });
   }
-  var ALL = [build, journal, writing, breath, clearing, today, home];
+  var ALL = [build, journal, monthDays, writing, breath, clearing, today, home];
   window.ALMTOOLS = function () { ALL.forEach(function (f) { try { f() } catch (e) { if (window.console) console.error('almanac', e) } }) };
   window.ALMTOOLS();
 })();
